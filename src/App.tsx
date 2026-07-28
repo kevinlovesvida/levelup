@@ -109,8 +109,9 @@ function Routed() {
 }
 
 /**
- * Following the emailed link reloads the app at "/", far away from the wizard that opened the
- * signup sheet. Without this, someone lands verified but with no username and no way to set one.
+ * Following an emailed link reloads the app at "/", far away from the wizard that opened the
+ * signup sheet. Without this, someone lands verified but with no username and no way to set one —
+ * or, after a reset link, signed in on a recovery session with no way to choose a password.
  */
 function AccountGate() {
   const session = useAuth((s) => s.session)
@@ -119,16 +120,18 @@ function AccountGate() {
   const asked = useRef(false)
 
   useEffect(() => {
-    if (session && !asked.current) {
+    // Resuming decides between "name yourself" and "done", so it must not run during a reset —
+    // it would send them into the app with the password still unchanged.
+    if (session && !asked.current && step !== 'recovering') {
       asked.current = true
       void resumeFromSession()
     }
     if (!session) asked.current = false
-  }, [session, resumeFromSession])
+  }, [session, step, resumeFromSession])
 
   return (
     <SignUpSheet
-      open={Boolean(session) && step === 'naming'}
+      open={Boolean(session) && (step === 'naming' || step === 'recovering')}
       onClose={() => undefined}
       onDone={() => undefined}
     />

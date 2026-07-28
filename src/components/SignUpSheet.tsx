@@ -47,6 +47,9 @@ export function SignUpSheet({
   const { step, busy, error, email, signUp, signIn, sendReset, claimUsername, reset, setEmail } = useAuth()
   const session = useAuth((s) => s.session)
   const resumeFromSession = useAuth((s) => s.resumeFromSession)
+  const confirmKind = useAuth((s) => s.confirmKind)
+  const suggestSignIn = useAuth((s) => s.suggestSignIn)
+  const updatePassword = useAuth((s) => s.updatePassword)
 
   const [tab, setTab] = useState<'signup' | 'signin'>(mode)
   const [password, setPassword] = useState('')
@@ -55,14 +58,21 @@ export function SignUpSheet({
 
   useEffect(() => {
     if (!open) return
-    // A half-finished account still needs its username — do not throw that away on reopen.
-    if (useAuth.getState().step === 'naming') return
+    // A half-finished account still needs its username, and a reset still needs its new password.
+    // Neither survives being cleared here.
+    const current = useAuth.getState().step
+    if (current === 'naming' || current === 'recovering') return
     setTab(mode)
     setPassword('')
     setShowPassword(false)
     setUsername('')
     reset()
   }, [open, mode, reset])
+
+  // Tried to create an account that already exists — put them on the side they actually need.
+  useEffect(() => {
+    if (suggestSignIn) setTab('signin')
+  }, [suggestSignIn])
 
   useEffect(() => {
     if (open && step === 'done') onDone()
@@ -128,8 +138,78 @@ export function SignUpSheet({
     )
   }
 
+  // --- setting a new password, having followed the reset link --------------------
+  if (step === 'recovering') {
+    return (
+      <BottomSheet open={open} onClose={onClose} label="Set a new password">
+        <div style={{ padding: '6px 15px 0' }}>
+          <h2 className="font-num font-bold" style={{ fontSize: 18, letterSpacing: '-0.02em' }}>
+            Set a new password
+          </h2>
+          <p style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 4, lineHeight: 1.45 }}>
+            Pick something you will remember. You will use it to sign in from now on.
+          </p>
+
+          <div style={{ marginTop: 14 }}>
+            <SectionLabel>New password</SectionLabel>
+            <div
+              className="flex items-center"
+              style={{ ...field, marginTop: 8, gap: 8, padding: '4px 6px 4px 13px' }}
+            >
+              <input
+                aria-label="New password"
+                type={showPassword ? 'text' : 'password'}
+                autoCapitalize="none"
+                autoCorrect="off"
+                autoComplete="new-password"
+                placeholder={`At least ${MIN_PASSWORD} characters`}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full bg-transparent"
+                style={{ fontSize: 14, padding: '8px 0' }}
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((v) => !v)}
+                className="shrink-0"
+                style={{ fontSize: 11, color: 'var(--muted)', padding: '8px 9px' }}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            <p
+              style={{
+                fontSize: 10.5,
+                color: password && !passwordOk ? 'var(--danger-text)' : 'var(--muted)',
+                marginTop: 6,
+              }}
+            >
+              {password && !passwordOk
+                ? `${MIN_PASSWORD - password.length} more ${MIN_PASSWORD - password.length === 1 ? 'character' : 'characters'} needed.`
+                : `At least ${MIN_PASSWORD} characters.`}
+            </p>
+          </div>
+
+          {error && <Problem>{error}</Problem>}
+
+          <button
+            type="button"
+            disabled={!passwordOk || busy}
+            onClick={() => updatePassword(password)}
+            className="w-full font-medium text-white"
+            style={{ ...primary, opacity: !passwordOk || busy ? 0.4 : 1 }}
+          >
+            {busy ? 'Saving…' : 'Save password'}
+          </button>
+        </div>
+      </BottomSheet>
+    )
+  }
+
   // --- waiting on an emailed confirmation or reset ------------------------------
   if (step === 'confirm') {
+    const resetting = confirmKind === 'reset'
     return (
       <BottomSheet open={open} onClose={onClose} label="Check your email">
         <div style={{ padding: '6px 15px 0' }}>
@@ -137,8 +217,20 @@ export function SignUpSheet({
             Check your email
           </h2>
           <p style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 4, lineHeight: 1.5 }}>
-            We sent a link to <span style={{ color: 'var(--ink)' }}>{email}</span>. Open it, then come
-            back here and sign in.
+            {resetting ? (
+              <>
+                We sent a reset link to <span style={{ color: 'var(--ink)' }}>{email}</span>. Open it
+                and you can set a new password right here.
+              </>
+            ) : (
+              <>
+                We sent a link to <span style={{ color: 'var(--ink)' }}>{email}</span>. Open it to
+                finish creating your account.
+              </>
+            )}
+          </p>
+          <p style={{ fontSize: 10.5, color: 'var(--muted-soft)', marginTop: 8, lineHeight: 1.45 }}>
+            Nothing after a minute or two? Check spam — and that the address above is right.
           </p>
           <button
             type="button"

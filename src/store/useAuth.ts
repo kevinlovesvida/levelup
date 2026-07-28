@@ -3,7 +3,10 @@ import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import { isUsernameFree, supabase, usernameProblem } from '../lib/supabase'
 
-export type AuthStep = 'idle' | 'confirm' | 'naming' | 'done'
+export type AuthStep = 'idle' | 'confirm' | 'naming' | 'recovering' | 'done'
+
+/** Which email we told them to go and look for — the two screens read very differently. */
+export type ConfirmKind = 'signup' | 'reset'
 
 type AuthState = {
   session: Session | null
@@ -11,6 +14,9 @@ type AuthState = {
   ready: boolean
   email: string
   step: AuthStep
+  confirmKind: ConfirmKind
+  /** signUp found an existing account: the sheet should flip to its sign-in side. */
+  suggestSignIn: boolean
   busy: boolean
   error: string | null
 
@@ -21,6 +27,8 @@ type AuthState = {
   signUp: (email: string, password: string) => Promise<void>
   signIn: (email: string, password: string) => Promise<void>
   sendReset: (email: string) => Promise<void>
+  beginRecovery: () => void
+  updatePassword: (password: string) => Promise<void>
   claimUsername: (username: string) => Promise<void>
   resumeFromSession: () => Promise<void>
   signOut: () => Promise<void>
@@ -35,7 +43,31 @@ function message(err: unknown): string {
   if (/user already registered/i.test(raw)) return 'That email already has an account. Sign in instead.'
   if (/password should be at least/i.test(raw)) return 'Use at least 8 characters.'
   if (/email not confirmed/i.test(raw)) return 'Confirm your email first — check your inbox.'
+  if (/should be different from the old/i.test(raw)) return 'That is already your password. Pick a new one.'
+  if (/same.*password/i.test(raw)) return 'That is already your password. Pick a new one.'
+  if (/auth session missing|session.*expired/i.test(raw)) {
+    return 'That reset link has expired. Request a new one.'
+  }
+  if (/rate limit|too many/i.test(raw)) return 'Too many attempts. Wait a minute and try again.'
   return raw || 'Something went wrong. Try again.'
+}
+
+/** Supabase puts "#access_token=…&type=recovery" on the URL when a reset link is followed. */
+function urlHasRecoveryToken(): boolean {
+  if (typeof window === 'undefined') return false
+  return /type=recovery/.test(window.location.hash) || /type=recovery/.test(window.location.search)
+}
+
+/** Drop the token fragment so a refresh does not reopen the reset screen. */
+function scrubUrl() {
+  if (typeof window === 'undefined') return
+  window.history.replaceState(null, '', window.location.pathname)
+}
+
+async function usernameFor(uid: string): Promise<string | null> {
+  if (!supabase) return null
+  const { data } = await supabase.from('profiles').select('username').eq('id', uid).maybeSingle()
+  return data?.username ?? null
 }
 
 export const useAuth = create<AuthState>((set) => ({
@@ -44,6 +76,8 @@ export const useAuth = create<AuthState>((set) => ({
   ready: false,
   email: '',
   step: 'idle',
+  confirmKind: 'signup',
+  suggestSignIn: false,
   busy: false,
   error: null,
 
@@ -57,58 +91,73 @@ export const useAuth = create<AuthState>((set) => ({
     const { data } = await supabase.auth.getSession()
     const uid = data.session?.user.id
     if (!uid) return set({ username: null })
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('username')
-      .eq('id', uid)
-      .maybeSingle()
-    set({ username: profile?.username ?? null })
+    set({ username: await usernameFor(uid) })
   },
-  setEmail: (email) => set({ email, error: null }),
-  reset: () => set({ step: 'idle', busy: false, error: null }),
+  setEmail: (email) => set({ email, error: null, suggestSignIn: false }),
+  reset: () => set({ step: 'idle', busy: false, error: null, suggestSignIn: false }),
 
   /**
-   * Creating an account. Whether a session comes back depends on the project's "Confirm email"
-   * setting: off and they are in immediately, on and they must click the link in their inbox
-   * first. Both are handled rather than assuming one.
+   * Creating an account.
+   *
+   * Two things make this less obvious than it looks:
+   *
+   * 1. Whether a session comes back depends on the project's "Confirm email" setting — off and
+   *    they are in immediately, on and they must click the link first. Both are handled.
+   *
+   * 2. Signing up with an email that ALREADY has an account does not error. Supabase returns a
+   *    success with an obfuscated user and sends no mail, deliberately, so that a stranger cannot
+   *    use this form to discover who is registered. The giveaway is an empty `identities` array.
+   *    Without checking it we send people to a "check your email" screen for mail that is never
+   *    coming, which is precisely the dead end it looks like.
    */
   signUp: async (email, password) => {
     if (!supabase) return set({ error: 'Sign-in is not connected yet.' })
-    set({ busy: true, error: null })
+    set({ busy: true, error: null, suggestSignIn: false })
     const clean = email.trim().toLowerCase()
     const { data, error } = await supabase.auth.signUp({
       email: clean,
       password,
       options: { emailRedirectTo: window.location.origin },
     })
-    if (error) return set({ busy: false, error: message(error) })
+    if (error) {
+      return set({
+        busy: false,
+        error: message(error),
+        suggestSignIn: /already registered/i.test(error.message ?? ''),
+      })
+    }
+
+    if (data.user && (data.user.identities?.length ?? 0) === 0) {
+      return set({
+        busy: false,
+        email: clean,
+        step: 'idle',
+        suggestSignIn: true,
+        error: 'That email already has an account. Sign in below, or reset your password.',
+      })
+    }
 
     if (!data.session) {
-      return set({ busy: false, email: clean, step: 'confirm' })
+      return set({ busy: false, email: clean, step: 'confirm', confirmKind: 'signup' })
     }
     set({ busy: false, email: clean, session: data.session, step: 'naming' })
   },
 
   signIn: async (email, password) => {
     if (!supabase) return set({ error: 'Sign-in is not connected yet.' })
-    set({ busy: true, error: null })
+    set({ busy: true, error: null, suggestSignIn: false })
     const clean = email.trim().toLowerCase()
     const { data, error } = await supabase.auth.signInWithPassword({ email: clean, password })
     if (error) return set({ busy: false, error: message(error) })
 
     // An existing account has a username already; one made before this screen existed may not.
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('username')
-      .eq('id', data.user.id)
-      .maybeSingle()
-
+    const username = await usernameFor(data.user.id)
     set({
       busy: false,
       email: clean,
       session: data.session,
-      username: profile?.username ?? null,
-      step: profile?.username ? 'done' : 'naming',
+      username,
+      step: username ? 'done' : 'naming',
     })
   },
 
@@ -118,7 +167,38 @@ export const useAuth = create<AuthState>((set) => ({
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: window.location.origin,
     })
-    set({ busy: false, error: error ? message(error) : null, step: error ? 'idle' : 'confirm' })
+    set({
+      busy: false,
+      email: email.trim().toLowerCase(),
+      error: error ? message(error) : null,
+      step: error ? 'idle' : 'confirm',
+      confirmKind: 'reset',
+    })
+  },
+
+  beginRecovery: () => set({ step: 'recovering', busy: false, error: null }),
+
+  /**
+   * The second half of a password reset. Following the emailed link signs them in on a recovery
+   * session, which is not the same as having a password — without this screen they end up back in
+   * the app with the old password still in force and no way to change it.
+   */
+  updatePassword: async (password) => {
+    if (!supabase) return
+    set({ busy: true, error: null })
+    const { error } = await supabase.auth.updateUser({ password })
+    if (error) return set({ busy: false, error: message(error) })
+
+    scrubUrl()
+    const { data } = await supabase.auth.getSession()
+    const uid = data.session?.user.id
+    const username = uid ? await usernameFor(uid) : null
+    set({
+      busy: false,
+      session: data.session,
+      username,
+      step: username ? 'done' : 'naming',
+    })
   },
 
   claimUsername: async (username) => {
@@ -150,33 +230,43 @@ export const useAuth = create<AuthState>((set) => ({
   },
 
   /**
-   * Called when a session turns up without us asking — i.e. they clicked the emailed link
-   * instead of typing the code. Picks the flow back up wherever it left off.
+   * Called when a session turns up without us asking — i.e. they clicked an emailed link instead
+   * of typing a password. Picks the flow back up wherever it left off.
    */
   resumeFromSession: async () => {
     if (!supabase) return
     const { data } = await supabase.auth.getSession()
     const uid = data.session?.user.id
     if (!uid) return
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('username')
-      .eq('id', uid)
-      .maybeSingle()
+    const username = await usernameFor(uid)
     set({
       session: data.session,
       busy: false,
       error: null,
-      username: profile?.username ?? null,
-      step: profile?.username ? 'done' : 'naming',
+      username,
+      step: username ? 'done' : 'naming',
     })
   },
 
   signOut: async () => {
     await supabase?.auth.signOut()
-    set({ session: null, username: null, step: 'idle', email: '', error: null })
+    set({
+      session: null,
+      username: null,
+      step: 'idle',
+      email: '',
+      error: null,
+      suggestSignIn: false,
+    })
   },
 }))
+
+// Dev only. The emailed-link flows are awkward to reach by hand, and a dynamic import gets a
+// separate module instance under Vite's versioned URLs, so this is the only reliable handle on
+// the store React is actually subscribed to. Stripped from production builds.
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  ;(window as unknown as { __auth?: typeof useAuth }).__auth = useAuth
+}
 
 /** Keeps the store in step with Supabase's own session lifecycle. */
 export function useAuthListener() {
@@ -186,13 +276,26 @@ export function useAuthListener() {
       setSession(null)
       return
     }
+
+    // The recovery fragment is read before the client consumes and clears it. onAuthStateChange
+    // also reports PASSWORD_RECOVERY, but only if we are subscribed before it processes the URL —
+    // a race we would rather not depend on.
+    const recovering = urlHasRecoveryToken()
+
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
-      if (data.session) void useAuth.getState().loadProfile()
+      if (data.session) {
+        if (recovering) useAuth.getState().beginRecovery()
+        else void useAuth.getState().loadProfile()
+      }
     })
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session)
-      if (session) void useAuth.getState().loadProfile()
+      if (event === 'PASSWORD_RECOVERY') return useAuth.getState().beginRecovery()
+      if (session && useAuth.getState().step !== 'recovering') {
+        void useAuth.getState().loadProfile()
+      }
     })
     return () => sub.subscription.unsubscribe()
   }, [setSession])

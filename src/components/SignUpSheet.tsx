@@ -50,6 +50,7 @@ export function SignUpSheet({
   const confirmKind = useAuth((s) => s.confirmKind)
   const suggestSignIn = useAuth((s) => s.suggestSignIn)
   const updatePassword = useAuth((s) => s.updatePassword)
+  const signOut = useAuth((s) => s.signOut)
 
   const [tab, setTab] = useState<'signup' | 'signin'>(mode)
   const [password, setPassword] = useState('')
@@ -132,6 +133,21 @@ export function SignUpSheet({
             style={{ ...primary, opacity: busy || !!nameProblem || username.length < 3 ? 0.4 : 1 }}
           >
             {busy ? 'Checking…' : 'Claim it'}
+          </button>
+
+          {/*
+            The way out. This sheet is opened by AccountGate, which cannot be dismissed — if
+            claiming fails for any reason (an expired session being the likely one) there is
+            otherwise no escape from this screen at all.
+          */}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void signOut()}
+            className="w-full"
+            style={{ fontSize: 11.5, color: 'var(--muted)', padding: '12px 0 2px' }}
+          >
+            Sign out instead
           </button>
         </div>
       </BottomSheet>

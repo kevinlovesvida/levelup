@@ -248,8 +248,18 @@ export const useAuth = create<AuthState>((set) => ({
     })
   },
 
+  /**
+   * Signing out is the escape hatch from a half-finished signup, so it has to work even when the
+   * session is the thing that is broken. A failed network call must not leave the store believing
+   * it is still signed in — that is the state someone is trying to get out of.
+   */
   signOut: async () => {
-    await supabase?.auth.signOut()
+    try {
+      await supabase?.auth.signOut()
+    } catch {
+      // Already gone, expired, or offline. Clearing local state below is what matters.
+    }
+    scrubUrl()
     set({
       session: null,
       username: null,
@@ -257,6 +267,7 @@ export const useAuth = create<AuthState>((set) => ({
       email: '',
       error: null,
       suggestSignIn: false,
+      busy: false,
     })
   },
 }))

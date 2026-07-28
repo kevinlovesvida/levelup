@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useRef } from 'react'
 import { AppShell } from './components/AppShell'
 import { useDevStateFromUrl } from './dev/DevStates'
@@ -118,6 +118,9 @@ function AccountGate() {
   const step = useAuth((s) => s.step)
   const linkProblem = useAuth((s) => s.linkProblem)
   const resumeFromSession = useAuth((s) => s.resumeFromSession)
+  const setOnboarded = useStore((s) => s.setOnboarded)
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const asked = useRef(false)
 
   useEffect(() => {
@@ -129,6 +132,21 @@ function AccountGate() {
     }
     if (!session) asked.current = false
   }, [session, step, resumeFromSession])
+
+  /**
+   * Landing them in the app once the account flow finishes.
+   *
+   * This cannot go through the sheet's own onDone: this gate derives `open` from `step`, so
+   * reaching 'done' closes the sheet in the same render that would have reported it, and the
+   * callback never runs. Welcome's copy of the sheet holds `open` in its own state, which is why
+   * it works there and silently did nothing here — you finish a password reset and stay looking
+   * at the sign-up pitch.
+   */
+  useEffect(() => {
+    if (!session || step !== 'done') return
+    setOnboarded(true)
+    if (pathname === '/welcome') navigate('/', { replace: true })
+  }, [session, step, pathname, navigate, setOnboarded])
 
   return (
     <SignUpSheet

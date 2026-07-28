@@ -51,6 +51,7 @@ export function SignUpSheet({
   const suggestSignIn = useAuth((s) => s.suggestSignIn)
   const updatePassword = useAuth((s) => s.updatePassword)
   const signOut = useAuth((s) => s.signOut)
+  const beginForgot = useAuth((s) => s.beginForgot)
 
   const [tab, setTab] = useState<'signup' | 'signin'>(mode)
   const [password, setPassword] = useState('')
@@ -148,6 +149,62 @@ export function SignUpSheet({
             style={{ fontSize: 11.5, color: 'var(--muted)', padding: '12px 0 2px' }}
           >
             Sign out instead
+          </button>
+        </div>
+      </BottomSheet>
+    )
+  }
+
+  // --- asking where to send the reset link --------------------------------------
+  if (step === 'forgot') {
+    return (
+      <BottomSheet open={open} onClose={onClose} label="Reset your password">
+        <div style={{ padding: '6px 15px 0' }}>
+          <h2 className="font-num font-bold" style={{ fontSize: 18, letterSpacing: '-0.02em' }}>
+            Reset your password
+          </h2>
+          <p style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 4, lineHeight: 1.45 }}>
+            Tell us the email on your account and we will send you a link to set a new password.
+          </p>
+
+          <div style={{ marginTop: 14 }}>
+            <SectionLabel>Email</SectionLabel>
+            <input
+              aria-label="Email address"
+              type="email"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              style={{ ...field, marginTop: 8 }}
+            />
+          </div>
+
+          {error && <Problem>{error}</Problem>}
+
+          <button
+            type="button"
+            disabled={!emailOk || busy}
+            onClick={() => sendReset(email)}
+            className="w-full font-medium text-white"
+            style={{ ...primary, opacity: !emailOk || busy ? 0.4 : 1 }}
+          >
+            {busy ? 'Sending…' : 'Send reset link'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              reset()
+              setTab('signin')
+            }}
+            className="w-full"
+            style={{ fontSize: 11.5, color: 'var(--muted)', padding: '12px 0 2px' }}
+          >
+            Back to sign in
           </button>
         </div>
       </BottomSheet>
@@ -386,12 +443,15 @@ export function SignUpSheet({
         </button>
 
         {signingIn && (
+          // Always tappable. Gating this on the email field meant it either did nothing, or fired
+          // off a real email using whatever happened to be left in the box — which reads as mail
+          // arriving out of nowhere. It now opens a screen that asks.
           <button
             type="button"
-            disabled={!emailOk || busy}
-            onClick={() => sendReset(email)}
+            disabled={busy}
+            onClick={beginForgot}
             className="w-full"
-            style={{ fontSize: 11.5, color: 'var(--muted)', padding: '12px 0 0', opacity: emailOk ? 1 : 0.5 }}
+            style={{ fontSize: 11.5, color: 'var(--muted)', padding: '12px 0 0' }}
           >
             Forgot your password?
           </button>

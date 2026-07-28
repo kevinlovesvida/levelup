@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import { isUsernameFree, supabase, usernameProblem } from '../lib/supabase'
 
-export type AuthStep = 'idle' | 'confirm' | 'naming' | 'recovering' | 'done'
+export type AuthStep = 'idle' | 'forgot' | 'confirm' | 'naming' | 'recovering' | 'done'
 
 /** Which email we told them to go and look for — the two screens read very differently. */
 export type ConfirmKind = 'signup' | 'reset'
@@ -27,6 +27,7 @@ type AuthState = {
   signUp: (email: string, password: string) => Promise<void>
   signIn: (email: string, password: string) => Promise<void>
   sendReset: (email: string) => Promise<void>
+  beginForgot: () => void
   beginRecovery: () => void
   updatePassword: (password: string) => Promise<void>
   claimUsername: (username: string) => Promise<void>
@@ -175,6 +176,8 @@ export const useAuth = create<AuthState>((set) => ({
       confirmKind: 'reset',
     })
   },
+
+  beginForgot: () => set({ step: 'forgot', busy: false, error: null, suggestSignIn: false }),
 
   beginRecovery: () => set({ step: 'recovering', busy: false, error: null }),
 

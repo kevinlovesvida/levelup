@@ -15,6 +15,40 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const isConfigured = Boolean(url && anonKey)
 
+/**
+ * What the emailed link said, read before anything else touches it.
+ *
+ * `detectSessionInUrl` makes the client consume the hash and scrub it from the address bar as
+ * part of its own start-up, which begins the moment `createClient` runs a few lines below. Any
+ * later reader — a React effect, a router, anything — finds an empty hash and cannot tell a
+ * password reset apart from an ordinary sign-in. So this runs first, at module load.
+ *
+ * Recovery links land in the hash under the implicit flow and in the query string under PKCE;
+ * both are checked so this survives a change of flowType.
+ */
+export const initialAuthParams: {
+  type: string | null
+  error: string | null
+  errorCode: string | null
+  errorDescription: string | null
+} = (() => {
+  const empty = { type: null, error: null, errorCode: null, errorDescription: null }
+  if (typeof window === 'undefined') return empty
+  try {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+    const query = new URLSearchParams(window.location.search)
+    const pick = (k: string) => hash.get(k) ?? query.get(k)
+    return {
+      type: pick('type'),
+      error: pick('error'),
+      errorCode: pick('error_code'),
+      errorDescription: pick('error_description'),
+    }
+  } catch {
+    return empty
+  }
+})()
+
 /** Phone sign-up needs a paid SMS provider wired into Supabase; off until that exists. */
 export const phoneAuthEnabled = import.meta.env.VITE_PHONE_AUTH === 'true'
 

@@ -60,10 +60,11 @@ export function SignUpSheet({
 
   useEffect(() => {
     if (!open) return
-    // A half-finished account still needs its username, and a reset still needs its new password.
-    // Neither survives being cleared here.
+    // Some states are mid-flow and must survive the sheet opening on top of them: a half-finished
+    // account still needs its username, a reset still needs its new password, and a dead link has
+    // a message to deliver. Clearing here would throw all three away the instant they appear.
     const current = useAuth.getState().step
-    if (current === 'naming' || current === 'recovering') return
+    if (current === 'naming' || current === 'recovering' || current === 'forgot') return
     setTab(mode)
     setPassword('')
     setShowPassword(false)

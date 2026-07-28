@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
-import { isUsernameFree, supabase, usernameProblem } from '../lib/supabase'
+import { initialAuthParams, isUsernameFree, supabase, usernameProblem } from '../lib/supabase'
 
 export type AuthStep = 'idle' | 'forgot' | 'confirm' | 'naming' | 'recovering' | 'done'
 
@@ -17,6 +17,12 @@ type AuthState = {
   confirmKind: ConfirmKind
   /** signUp found an existing account: the sheet should flip to its sign-in side. */
   suggestSignIn: boolean
+  /**
+   * An emailed link that arrived dead. Set only from the session listener, because it is the one
+   * case where nobody opened a sheet and the app still has to say something — so it is also what
+   * tells the global gate to show itself.
+   */
+  linkProblem: string | null
   busy: boolean
   error: string | null
 
@@ -53,10 +59,22 @@ function message(err: unknown): string {
   return raw || 'Something went wrong. Try again.'
 }
 
-/** Supabase puts "#access_token=…&type=recovery" on the URL when a reset link is followed. */
-function urlHasRecoveryToken(): boolean {
-  if (typeof window === 'undefined') return false
-  return /type=recovery/.test(window.location.hash) || /type=recovery/.test(window.location.search)
+/**
+ * Whether this page load came from a reset link. Reads the snapshot taken at module load rather
+ * than the live URL, which the Supabase client has usually already scrubbed by now.
+ */
+function cameFromRecoveryLink(): boolean {
+  return initialAuthParams.type === 'recovery'
+}
+
+/** An expired or already-used link comes back as an error in the same place the token would be. */
+function linkError(): string | null {
+  const { error, errorCode, errorDescription } = initialAuthParams
+  if (!error && !errorCode) return null
+  if (/expired/i.test(errorCode ?? '') || /expired/i.test(errorDescription ?? '')) {
+    return 'That link has expired. Request a new one below.'
+  }
+  return (errorDescription ?? '').replace(/\+/g, ' ') || 'That link is no longer valid.'
 }
 
 /** Drop the token fragment so a refresh does not reopen the reset screen. */
@@ -79,6 +97,7 @@ export const useAuth = create<AuthState>((set) => ({
   step: 'idle',
   confirmKind: 'signup',
   suggestSignIn: false,
+  linkProblem: null,
   busy: false,
   error: null,
 
@@ -174,12 +193,13 @@ export const useAuth = create<AuthState>((set) => ({
       error: error ? message(error) : null,
       step: error ? 'idle' : 'confirm',
       confirmKind: 'reset',
+      linkProblem: null,
     })
   },
 
-  beginForgot: () => set({ step: 'forgot', busy: false, error: null, suggestSignIn: false }),
+  beginForgot: () => set({ step: 'forgot', busy: false, error: null, suggestSignIn: false, linkProblem: null }),
 
-  beginRecovery: () => set({ step: 'recovering', busy: false, error: null }),
+  beginRecovery: () => set({ step: 'recovering', busy: false, error: null, linkProblem: null }),
 
   /**
    * The second half of a password reset. Following the emailed link signs them in on a recovery
@@ -242,6 +262,9 @@ export const useAuth = create<AuthState>((set) => ({
     const uid = data.session?.user.id
     if (!uid) return
     const username = await usernameFor(uid)
+    // Awaiting the profile gives a recovery link time to land. If it did, it wins: sending someone
+    // to "pick a username" here is precisely how a password reset ends without a new password.
+    if (useAuth.getState().step === 'recovering') return
     set({
       session: data.session,
       busy: false,
@@ -270,6 +293,7 @@ export const useAuth = create<AuthState>((set) => ({
       email: '',
       error: null,
       suggestSignIn: false,
+      linkProblem: null,
       busy: false,
     })
   },
@@ -291,16 +315,20 @@ export function useAuthListener() {
       return
     }
 
-    // The recovery fragment is read before the client consumes and clears it. onAuthStateChange
-    // also reports PASSWORD_RECOVERY, but only if we are subscribed before it processes the URL —
-    // a race we would rather not depend on.
-    const recovering = urlHasRecoveryToken()
+    // PASSWORD_RECOVERY is emitted while the client processes the URL, which it starts doing at
+    // import time — before this effect can subscribe. So the snapshot taken at module load, not
+    // the event, is what this relies on; the event below is only a second chance.
+    const recovering = cameFromRecoveryLink()
+    const brokenLink = linkError()
 
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
       if (data.session) {
         if (recovering) useAuth.getState().beginRecovery()
         else void useAuth.getState().loadProfile()
+      } else if (brokenLink) {
+        // Followed a dead link: no session arrives, so say why instead of showing a bare app.
+        useAuth.setState({ step: 'forgot', error: brokenLink, linkProblem: brokenLink })
       }
     })
 

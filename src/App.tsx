@@ -116,6 +116,7 @@ function Routed() {
 function AccountGate() {
   const session = useAuth((s) => s.session)
   const step = useAuth((s) => s.step)
+  const linkProblem = useAuth((s) => s.linkProblem)
   const resumeFromSession = useAuth((s) => s.resumeFromSession)
   const asked = useRef(false)
 
@@ -131,7 +132,9 @@ function AccountGate() {
 
   return (
     <SignUpSheet
-      open={Boolean(session) && (step === 'naming' || step === 'recovering')}
+      // A dead link produces no session at all, so it needs opening on its own terms — otherwise
+      // following one just lands on a normal-looking app with no hint of what went wrong.
+      open={(Boolean(session) && (step === 'naming' || step === 'recovering')) || Boolean(linkProblem)}
       onClose={() => undefined}
       onDone={() => undefined}
     />

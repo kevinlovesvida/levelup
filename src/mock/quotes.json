@@ -1,0 +1,100 @@
+[
+  {
+    "id": "clear-systems",
+    "text": "You do not rise to the level of your goals. You fall to the level of your systems.",
+    "author": "James Clear",
+    "source": "Atomic Habits, 2018",
+    "tracks": ["body", "mind", "craft", "wealth"]
+  },
+  {
+    "id": "durant-excellence",
+    "text": "We are what we repeatedly do. Excellence, then, is not an act but a habit.",
+    "author": "Will Durant",
+    "source": "The Story of Philosophy, 1926",
+    "tracks": ["body", "mind", "craft"]
+  },
+  {
+    "id": "dillard-days",
+    "text": "How we spend our days is, of course, how we spend our lives.",
+    "author": "Annie Dillard",
+    "source": "The Writing Life, 1989",
+    "tracks": ["mind", "spirit", "craft", "bonds"]
+  },
+  {
+    "id": "seneca-postponing",
+    "text": "While we are postponing, life speeds by.",
+    "author": "Seneca",
+    "source": "Letters from a Stoic, Letter I",
+    "tracks": ["mind", "spirit", "wealth"]
+  },
+  {
+    "id": "epictetus-first-say",
+    "text": "First say to yourself what you would be; and then do what you have to do.",
+    "author": "Epictetus",
+    "source": "Discourses, Book III",
+    "tracks": ["mind", "spirit", "craft", "body"]
+  },
+  {
+    "id": "laozi-thousand-miles",
+    "text": "A journey of a thousand miles begins beneath one's feet.",
+    "author": "Laozi",
+    "source": "Tao Te Ching, Chapter 64",
+    "tracks": ["spirit", "mind", "body", "wealth"]
+  },
+  {
+    "id": "james-uncompleted",
+    "text": "Nothing is so fatiguing as the eternal hanging on of an uncompleted task.",
+    "author": "William James",
+    "source": "The Principles of Psychology, 1890",
+    "tracks": ["mind", "craft"]
+  },
+  {
+    "id": "thoreau-busy",
+    "text": "It is not enough to be busy; so are the ants. The question is: what are we busy about?",
+    "author": "Henry David Thoreau",
+    "source": "Letter to H. G. O. Blake, 1855",
+    "tracks": ["craft", "mind", "wealth"]
+  },
+  {
+    "id": "douglass-struggle",
+    "text": "If there is no struggle, there is no progress.",
+    "author": "Frederick Douglass",
+    "source": "Address on West India Emancipation, 1857",
+    "tracks": ["body", "spirit", "craft", "bonds"]
+  },
+  {
+    "id": "washington-measured",
+    "text": "Success is to be measured not so much by the position that one has reached as by the obstacles overcome.",
+    "author": "Booker T. Washington",
+    "source": "Up from Slavery, 1901",
+    "tracks": ["body", "wealth", "craft"]
+  },
+  {
+    "id": "curie-understood",
+    "text": "Nothing in life is to be feared, it is only to be understood.",
+    "author": "Marie Curie",
+    "source": "Pierre Curie, 1923",
+    "tracks": ["mind", "spirit", "craft"]
+  },
+  {
+    "id": "aurelius-at-dawn",
+    "text": "At dawn, when you have trouble getting out of bed, tell yourself: I have to go to work as a human being.",
+    "author": "Marcus Aurelius",
+    "source": "Meditations, Book V",
+    "tracks": ["body", "spirit", "mind"]
+  },
+  {
+    "id": "franklin-time",
+    "text": "Dost thou love life? Then do not squander time, for that is the stuff life is made of.",
+    "author": "Benjamin Franklin",
+    "source": "Poor Richard's Almanack, 1746",
+    "tracks": ["wealth", "craft", "mind"]
+  },
+  {
+    "id": "eliot-might-have-been",
+    "text": "It is never too late to be what you might have been.",
+    "author": "George Eliot",
+    "source": "Attributed; widely published since 1881",
+    "tracks": ["spirit", "bonds", "mind", "body"]
+  }
+]

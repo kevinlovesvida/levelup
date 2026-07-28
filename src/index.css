@@ -1,0 +1,87 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Base */
+  --ink:             #1A1512;
+  --paper:           #FBF7F4;
+  --card:            #FFFFFF;
+  --muted:           #8C8079;
+  --muted-soft:      #B5ADA6;
+  --hairline:        #EFE7E1;
+  --hairline-strong: #D9D0C9;
+
+  /* Brand — Ember */
+  --ember:       #FF5A2B;
+  --ember-lift:  #FF9152;
+  --ember-deep:  #F0356B;
+  --ember-tint:  #FFF0EA;
+  --ember-text:  #993C1D;
+  --ember-track: #FFE9E0;
+
+  /* Danger — the ONLY red in the app */
+  --danger:      #E24B4A;
+  --danger-tint: #FCEBEB;
+  --danger-text: #A32D2D;
+
+  --hero-gradient: linear-gradient(160deg, #FF9152 0%, #FF5A2B 60%, #F0356B 100%);
+}
+
+html,
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Inter', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+
+  /* Up and down only: no sideways drift, no pinch, no double-tap zoom. */
+  touch-action: pan-y;
+  /*
+   * `clip` not `hidden`. Per spec, overflow-x: hidden forces the other axis to `auto`, which
+   * turns body into its own scroll container and breaks vertical scrolling on some pages.
+   * `clip` trims the overflow without creating one.
+   */
+  overflow-x: clip;
+  /* Momentum and rubber-band left alone — overscroll-behavior: none was killing the bounce. */
+  -webkit-overflow-scrolling: touch;
+  /* Stops iOS inflating body text when the phone turns landscape. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* The drag handle in the wizard opts back in — it needs to own its gesture. */
+[data-drag-handle] {
+  touch-action: none;
+}
+
+.font-num {
+  font-family: 'Space Grotesk', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+[role='checkbox']:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+input,
+textarea {
+  font-family: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
